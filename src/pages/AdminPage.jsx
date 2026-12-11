@@ -908,8 +908,16 @@ export default function AdminPage() {
                           🎵 {storyMusicTitle}
                         </div>
                       )}
+                      <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+                        <button type="button" onClick={() => setStoryFontSize((f) => Math.max(11, f - 1))} className="rounded-full bg-black/50 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm hover:bg-black/70">A-</button>
+                        <button type="button" onClick={() => setStoryFontSize((f) => Math.min(28, f + 1))} className="rounded-full bg-black/50 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm hover:bg-black/70">A+</button>
+                        <button type="button" onClick={() => setStoryTextBg(!storyTextBg)} className="rounded-full bg-black/50 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm hover:bg-black/70">BG</button>
+                      </div>
                       <div
-                        onPointerDown={() => setStoryDragging(true)}
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture?.(e.pointerId);
+                          setStoryDragging(true);
+                        }}
                         style={{
                           left: `${storyPos.x}%`,
                           top: `${storyPos.y}%`,
