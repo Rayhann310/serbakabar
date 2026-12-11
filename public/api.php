@@ -5,11 +5,23 @@ header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit; }
 
-// --- KONFIGURASI DATABASE MYSQL (SESUAIKAN DI HOSTINGER) ---
-$DB_HOST = getenv('DB_HOST') ?: 'localhost';
-$DB_NAME = getenv('DB_NAME') ?: 'db_serbakabar_cms';
-$DB_USER = getenv('DB_USER') ?: 'root';
-$DB_PASS = getenv('DB_PASS') ?: '';
+// --- LOAD .ENV ---
+foreach ([__DIR__ . '/.env', __DIR__ . '/../.env'] as $envFile) {
+  if (file_exists($envFile)) {
+    foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+      if (str_starts_with(trim($line), '#') || !str_contains($line, '=')) continue;
+      [$k, $v] = explode('=', $line, 2);
+      $_ENV[trim($k)] = trim($v);
+    }
+    break;
+  }
+}
+
+// --- KONFIGURASI DATABASE MYSQL (SESUAIKAN DI .ENV) ---
+$DB_HOST = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+$DB_NAME = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'db_serbakabar_cms';
+$DB_USER = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
+$DB_PASS = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
 
 try {
   $pdo = new PDO("mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4", $DB_USER, $DB_PASS, [
