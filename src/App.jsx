@@ -7,6 +7,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import BookmarkPage from './pages/BookmarkPage';
+import WatchPage from './pages/WatchPage';
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/bookmark" element={<BookmarkPage />} />
+        <Route path="/video" element={<WatchPage />} />
         <Route path="/:slug" element={<ArticlePage />} />
       </Routes>
     </BrowserRouter>

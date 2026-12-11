@@ -81,7 +81,17 @@ export default function Navbar({ siteName = 'Serbakabar', siteLogo = '', categor
           >
             Beranda
           </Link>
-          {categories.slice(0, 5).map((cat) => {
+          <Link
+            to="/video"
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all ${
+              location.pathname === '/video'
+                ? 'bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-400'
+                : 'text-slate-600 hover:bg-white hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            Video &amp; Reels
+          </Link>
+          {categories.slice(0, 4).map((cat) => {
             const active = location.pathname === `/kategori/${cat.slug}`;
             return (
               <Link
@@ -149,6 +159,7 @@ export default function Navbar({ siteName = 'Serbakabar', siteLogo = '', categor
         <div className="border-t border-slate-100 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950 lg:hidden">
           <div className="flex flex-col space-y-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <Link to="/" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">Beranda</Link>
+            <Link to="/video" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800">Video &amp; Reels</Link>
             {categories.slice(0, 6).map((cat) => (
               <Link key={cat.id} to={`/kategori/${cat.slug}`} onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">
                 {cat.name}
