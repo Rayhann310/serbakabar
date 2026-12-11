@@ -315,13 +315,13 @@ export default function HomePage() {
                 <div className="mb-5 flex items-center justify-between border-l-4 border-rose-600 pl-3">
                   <h2 className="text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">Serba Reels &amp; Story</h2>
                 </div>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-4 sm:gap-4 sm:overflow-visible">
                   {stories.slice(0, 4).map((st) => (
                     <button
                       key={st.id}
                       onClick={() => setActiveStory(st)}
                       style={{ backgroundColor: st.bg_color || '#0f172a' }}
-                      className="group relative aspect-[9/16] overflow-hidden rounded-xl text-left shadow-sm"
+                      className="group relative aspect-[9/16] w-36 shrink-0 overflow-hidden rounded-xl text-left shadow-sm sm:w-auto"
                     >
                       {st.image_url && <img src={st.image_url} alt={st.author_name} className="h-full w-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-500" />}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
@@ -608,10 +608,10 @@ export default function HomePage() {
 
       {/* Story Viewer Modal */}
       {activeStory && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 sm:p-4 backdrop-blur-sm">
           <button
             onClick={() => setActiveStory(null)}
-            className="absolute top-5 right-5 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+            className="absolute top-4 right-4 z-20 rounded-full bg-black/50 p-2 text-white hover:bg-white/20"
             aria-label="Tutup Story"
           >
             <X className="h-6 w-6" />
@@ -619,7 +619,7 @@ export default function HomePage() {
 
           <div
             style={{ backgroundColor: activeStory.bg_color || '#0f172a' }}
-            className="relative aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-3xl shadow-2xl"
+            className="relative h-full w-full sm:h-auto sm:aspect-[9/16] sm:max-w-[360px] overflow-hidden sm:rounded-3xl shadow-2xl"
           >
             {activeStory.image_url && (
               <img src={activeStory.image_url} alt={activeStory.author_name} className="h-full w-full object-cover opacity-85" />
