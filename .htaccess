@@ -2,8 +2,9 @@
   RewriteEngine On
   RewriteBase /
 
-  # API, Sitemap, Robots, Ads.txt -> dist/api.php
+  # API, Sitemap, Robots, Ads.txt, and external wp-content -> dist/api.php
   RewriteRule ^api(/.*)?$ dist/api.php [QSA,L]
+  RewriteRule ^wp-content(/.*)?$ dist/api.php [QSA,L]
   RewriteRule ^sitemap\.xml$ dist/api.php [QSA,L]
   RewriteRule ^robots\.txt$ dist/api.php [QSA,L]
   RewriteRule ^ads\.txt$ dist/api.php [QSA,L]

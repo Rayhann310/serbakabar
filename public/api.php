@@ -36,6 +36,24 @@ try {
 
 $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+
+// --- SERVE EXTERNAL WP-CONTENT (OUTSIDE PUBLIC_HTML) ---
+if (str_starts_with($uri, '/wp-content/')) {
+  $rel = str_replace('..', '', $uri);
+  foreach ([__DIR__ . '/..' . $rel, __DIR__ . '/../..' . $rel] as $tryPath) {
+    if (is_file($tryPath)) {
+      $ext = strtolower(pathinfo($tryPath, PATHINFO_EXTENSION));
+      $mimes = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'svg' => 'image/svg+xml'];
+      header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+      header('Cache-Control: public, max-age=2592000');
+      readfile($tryPath);
+      exit;
+    }
+  }
+  http_response_code(404);
+  exit;
+}
+
 $body = json_decode(file_get_contents('php://input'), true) ?: [];
 
 $APP_SECRET = getenv('APP_SECRET') ?: 'serbakabar_super_secret_key_2026_change_me';
