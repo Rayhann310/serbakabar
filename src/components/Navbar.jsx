@@ -52,20 +52,22 @@ export default function Navbar({ siteName = 'Serbakabar', siteLogo = '', categor
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/80 transition-colors">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
-        <Link to="/" className="flex items-center gap-3 group">
+        <Link to="/" className="flex items-center gap-3 group shrink-0">
           {siteLogo ? (
-            <img src={siteLogo} alt={siteName} className="h-10 w-10 rounded-xl object-cover shadow-sm" />
+            <img src={siteLogo} alt={siteName} className="h-9 sm:h-11 w-auto max-w-[180px] object-contain" />
           ) : (
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
-              <Newspaper className="h-5 w-5" />
-            </div>
+            <>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
+                <Newspaper className="h-5 w-5" />
+              </div>
+              <div>
+                <span className="text-xl font-black tracking-tight text-slate-900 dark:text-white">{siteName}</span>
+                <span className="hidden sm:block text-[10px] font-bold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400">
+                  Media &amp; Informasi
+                </span>
+              </div>
+            </>
           )}
-          <div>
-            <span className="text-xl font-black tracking-tight text-slate-900 dark:text-white">{siteName}</span>
-            <span className="hidden sm:block text-[10px] font-bold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400">
-              Media &amp; Informasi
-            </span>
-          </div>
         </Link>
 
         <nav className="hidden lg:flex items-center gap-1 rounded-full bg-slate-100/80 p-1 dark:bg-slate-900/80">
