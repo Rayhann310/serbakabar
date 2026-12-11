@@ -66,6 +66,7 @@ export default function AdminPage() {
   const [storyTextColor, setStoryTextColor] = useState('#ffffff');
   const [storyPos, setStoryPos] = useState({ x: 50, y: 50 });
   const [storyFontSize, setStoryFontSize] = useState(14);
+  const [storyWidth, setStoryWidth] = useState(85);
   const [storyAlign, setStoryAlign] = useState('center');
   const [storyTextBg, setStoryTextBg] = useState(true);
   const [storyDragging, setStoryDragging] = useState(false);
