@@ -67,6 +67,8 @@ export default function AdminPage() {
   const [storyPos, setStoryPos] = useState({ x: 50, y: 50 });
   const [storyFontSize, setStoryFontSize] = useState(14);
   const [storyWidth, setStoryWidth] = useState(85);
+  const [storyImgScale, setStoryImgScale] = useState(1);
+  const [storyImgPos, setStoryImgPos] = useState(50);
   const [storyAlign, setStoryAlign] = useState('center');
   const [storyTextBg, setStoryTextBg] = useState(true);
   const [storyDragging, setStoryDragging] = useState(false);
@@ -970,6 +972,18 @@ export default function AdminPage() {
                         <input type="range" min={11} max={28} value={storyFontSize} onChange={(e) => setStoryFontSize(Number(e.target.value))} className="w-full accent-blue-600" />
                       </div>
                       <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">Lebar Teks ({storyWidth}%)</label>
+                        <input type="range" min={40} max={95} value={storyWidth} onChange={(e) => setStoryWidth(Number(e.target.value))} className="w-full accent-blue-600" />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">Zoom Gambar ({storyImgScale}x)</label>
+                        <input type="range" min={1} max={2.5} step={0.1} value={storyImgScale} onChange={(e) => setStoryImgScale(Number(e.target.value))} className="w-full accent-blue-600" />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">Geser Gambar ({storyImgPos}%)</label>
+                        <input type="range" min={0} max={100} value={storyImgPos} onChange={(e) => setStoryImgPos(Number(e.target.value))} className="w-full accent-blue-600" />
+                      </div>
+                      <div>
                         <label className="block text-[11px] font-bold text-slate-500 mb-1">Perataan</label>
                         <div className="flex gap-1">
                           {['left', 'center', 'right'].map((al) => (
@@ -1008,6 +1022,10 @@ export default function AdminPage() {
                       <option value="">Tanpa Musik</option>
                       <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3">Chill Lofi Beat</option>
                       <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3">Upbeat News</option>
+                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3">Acoustic Morning</option>
+                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3">Cinematic Epic</option>
+                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3">Soft Piano</option>
+                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3">Lo-Fi Hip Hop</option>
                     </select>
                     <button type="submit" className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700">Publikasikan Story</button>
                   </form>
