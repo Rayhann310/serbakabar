@@ -43,7 +43,7 @@ export default function HomePage() {
             setHasNewPost(true);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }, 15000);
     return () => clearInterval(poll);
   }, [posts]);
@@ -123,7 +123,8 @@ export default function HomePage() {
             </div>
           </div>
         </div>
-      )}
+      );
+      })()}
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8 space-y-10">
         <AdSlot slotName="welcome-banner" adsEnabled={adsEnabled} clientId={clientId} />
@@ -607,64 +608,87 @@ export default function HomePage() {
       <Footer siteName={siteName} />
 
       {/* Story Viewer Modal */}
-      {activeStory && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 sm:p-4 backdrop-blur-sm">
-          <button
-            onClick={() => setActiveStory(null)}
-            className="absolute top-4 right-4 z-20 rounded-full bg-black/50 p-2 text-white hover:bg-white/20"
-            aria-label="Tutup Story"
-          >
-            <X className="h-6 w-6" />
-          </button>
+      {activeStory && (() => {
+        const idx = stories.findIndex((s) => s.id === activeStory.id);
+        const goPrev = () => idx > 0 && setActiveStory(stories[idx - 1]);
+        const goNext = () => idx < stories.length - 1 && setActiveStory(stories[idx + 1]);
+        return (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 sm:p-4 backdrop-blur-sm">
+            <button
+              onClick={() => setActiveStory(null)}
+              className="absolute top-4 right-4 z-20 rounded-full bg-black/50 p-2 text-white hover:bg-white/20"
+              aria-label="Tutup Story"
+            >
+              <X className="h-6 w-6" />
+            </button>
 
-          <div
-            style={{ backgroundColor: activeStory.bg_color || '#0f172a' }}
-            className="relative h-full w-full sm:h-auto sm:aspect-[9/16] sm:max-w-[360px] overflow-hidden sm:rounded-3xl shadow-2xl"
-          >
-            {activeStory.image_url && (
-              <img src={activeStory.image_url} alt={activeStory.author_name} className="h-full w-full object-cover opacity-85" />
+            {idx > 0 && (
+              <button onClick={goPrev} className="absolute left-3 sm:left-8 z-20 rounded-full bg-white/15 p-2.5 text-white hover:bg-white/30" aria-label="Story Sebelumnya">
+                <ChevronLeft className="h-6 w-6" />
+              </button>
             )}
-            <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
+            {idx < stories.length - 1 && (
+              <button onClick={goNext} className="absolute right-3 sm:right-8 z-20 rounded-full bg-white/15 p-2.5 text-white hover:bg-white/30" aria-label="Story Berikutnya">
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            )}
 
-            <div className="absolute top-4 left-4 right-4 flex items-center justify-between text-white">
-              <span className="text-xs font-bold">{activeStory.author_name}</span>
-              {activeStory.music_title && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-[10px] font-semibold">
-                  <Music className="h-3 w-3 animate-pulse text-blue-400" /> {activeStory.music_title}
-                </span>
+            <div
+              onTouchStart={(e) => { e.currentTarget.dataset.tx = e.touches[0].clientX; }}
+              onTouchEnd={(e) => {
+                const startX = Number(e.currentTarget.dataset.tx || 0);
+                const diff = e.changedTouches[0].clientX - startX;
+                if (diff > 50) goPrev();
+                else if (diff < -50) goNext();
+              }}
+              style={{ backgroundColor: activeStory.bg_color || '#0f172a' }}
+              className="relative h-full w-full sm:h-auto sm:aspect-[9/16] sm:max-w-[360px] overflow-hidden sm:rounded-3xl shadow-2xl"
+            >
+              {activeStory.image_url && (
+                <img src={activeStory.image_url} alt={activeStory.author_name} className="h-full w-full object-cover opacity-85" />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
+
+              <div className="absolute top-4 left-4 right-4 flex items-center justify-between text-white">
+                <span className="text-xs font-bold">{activeStory.author_name}</span>
+                {activeStory.music_title && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-[10px] font-semibold">
+                    <Music className="h-3 w-3 animate-pulse text-blue-400" /> {activeStory.music_title}
+                  </span>
+                )}
+              </div>
+
+              {activeStory.music_url && <audio src={activeStory.music_url} autoPlay loop className="hidden" />}
+
+              {activeStory.text_content && (
+                <div
+                  style={{
+                    left: `${activeStory.text_x ?? 50}%`,
+                    top: `${activeStory.text_y ?? 50}%`,
+                    color: activeStory.text_color || '#ffffff',
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                  className="absolute max-w-[85%] rounded-xl bg-black/45 px-4 py-2 text-center text-base font-extrabold backdrop-blur-sm"
+                >
+                  {activeStory.text_content}
+                </div>
+              )}
+
+              {activeStory.post_slug && (
+                <div className="absolute bottom-5 left-0 right-0 flex justify-center">
+                  <Link
+                    to={`/artikel/${activeStory.post_slug}`}
+                    onClick={() => setActiveStory(null)}
+                    className="rounded-full bg-white px-5 py-2 text-xs font-bold text-slate-900 shadow-lg hover:bg-blue-50"
+                  >
+                    Baca Artikel Lengkap &rarr;
+                  </Link>
+                </div>
               )}
             </div>
-
-            {activeStory.music_url && <audio src={activeStory.music_url} autoPlay loop className="hidden" />}
-
-            {activeStory.text_content && (
-              <div
-                style={{
-                  left: `${activeStory.text_x ?? 50}%`,
-                  top: `${activeStory.text_y ?? 50}%`,
-                  color: activeStory.text_color || '#ffffff',
-                  transform: 'translate(-50%, -50%)',
-                }}
-                className="absolute max-w-[85%] rounded-xl bg-black/45 px-4 py-2 text-center text-base font-extrabold backdrop-blur-sm"
-              >
-                {activeStory.text_content}
-              </div>
-            )}
-
-            {activeStory.post_slug && (
-              <div className="absolute bottom-5 left-0 right-0 flex justify-center">
-                <Link
-                  to={`/artikel/${activeStory.post_slug}`}
-                  onClick={() => setActiveStory(null)}
-                  className="rounded-full bg-white px-5 py-2 text-xs font-bold text-slate-900 shadow-lg hover:bg-blue-50"
-                >
-                  Baca Artikel Lengkap &rarr;
-                </Link>
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
