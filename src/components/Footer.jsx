@@ -22,7 +22,7 @@ export default function Footer({ siteName = 'Serbakabar' }) {
             <h3 className="text-xs font-bold uppercase tracking-widest text-white">Informasi &amp; Kebijakan</h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li><Link to="/p/tentang-kami" className="hover:text-blue-400 transition-colors">Tentang Kami</Link></li>
-              <li><a href="https://www.instagram.com/serbakabar" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors">Instagram @serbakabar</a></li>
+              <li><a href="https://www.instagram.com/serba_kabar" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors">Instagram @serba_kabar</a></li>
               <li><Link to="/p/kebijakan-privasi" className="hover:text-blue-400 transition-colors">Kebijakan Privasi</Link></li>
               <li><Link to="/p/disclaimer" className="hover:text-blue-400 transition-colors">Disclaimer</Link></li>
               <li><Link to="/p/syarat-ketentuan" className="hover:text-blue-400 transition-colors">Syarat &amp; Ketentuan</Link></li>

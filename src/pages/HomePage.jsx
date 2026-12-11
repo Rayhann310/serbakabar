@@ -79,8 +79,14 @@ export default function HomePage() {
       setYoutubeVideos(Array.isArray(yt) ? yt : []);
       document.title = `${s?.site_name || 'Serbakabar'} — ${s?.site_description || 'Portal Berita'}`;
       if (s?.site_favicon_url) {
-        const link = document.querySelector("link[rel~='icon']");
-        if (link) link.href = s.site_favicon_url;
+        let link = document.querySelector("link[rel~='icon']");
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.removeAttribute('type');
+        link.href = `${s.site_favicon_url}?v=${Date.now()}`;
       }
       setLoading(false);
     });
