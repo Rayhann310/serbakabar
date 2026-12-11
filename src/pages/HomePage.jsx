@@ -123,8 +123,7 @@ export default function HomePage() {
             </div>
           </div>
         </div>
-      );
-      })()}
+      )}
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8 space-y-10">
         <AdSlot slotName="welcome-banner" adsEnabled={adsEnabled} clientId={clientId} />
