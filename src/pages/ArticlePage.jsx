@@ -121,7 +121,7 @@ export default function ArticlePage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="fixed top-0 left-0 z-[60] h-1 bg-blue-600 transition-all duration-150" style={{ width: `${progress}%` }} />
-      <Navbar siteName={settings.site_name || 'Serbakabar'} categories={categories} />
+      <Navbar siteName={settings.site_name || 'Serbakabar'} siteLogo={settings.site_logo_url || ''} categories={categories} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <article className="lg:col-span-8 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
