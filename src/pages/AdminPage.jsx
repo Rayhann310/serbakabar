@@ -894,7 +894,14 @@ export default function AdminPage() {
                       style={{ backgroundColor: storyBg }}
                       className="relative aspect-[9/16] w-full max-w-[290px] overflow-hidden rounded-3xl border-4 border-slate-900 shadow-2xl select-none touch-none"
                     >
-                      {storyImg && <img src={storyImg} alt="Preview" className="h-full w-full object-cover opacity-85 pointer-events-none" />}
+                      {storyImg && (
+                        <img
+                          src={storyImg}
+                          alt="Preview"
+                          style={{ transform: `scale(${storyImgScale})`, objectPosition: `${storyImgPos}% center` }}
+                          className="h-full w-full object-cover opacity-85 pointer-events-none transition-transform"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/50 pointer-events-none" />
                       {storyMusicTitle && (
                         <div className="absolute top-3 left-3 right-3 rounded-full bg-black/50 px-3 py-1 text-[11px] font-semibold text-white truncate">
