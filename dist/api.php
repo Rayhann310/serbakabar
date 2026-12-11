@@ -344,12 +344,20 @@ if (preg_match('#^/api/stories/(\d+)$#', $uri, $m) && $method === 'DELETE') {
 if ($uri === '/api/youtube') {
   if ($method === 'GET') { echo json_encode($pdo->query("SELECT y.*, c.name AS category_name FROM youtube_videos y LEFT JOIN categories c ON y.category_id = c.id ORDER BY y.id DESC LIMIT 20")->fetchAll()); exit; }
   if ($method === 'POST') {
-    $pdo->prepare("INSERT INTO youtube_videos (title, youtube_id, category_id) VALUES (?, ?, ?)")->execute([$body['title'], $body['youtube_id'], $body['category_id'] ?: null]);
+    $pdo->prepare("INSERT INTO youtube_videos (title, youtube_id, category_id, description) VALUES (?, ?, ?, ?)")->execute([$body['title'], $body['youtube_id'], $body['category_id'] ?: null, $body['description'] ?? null]);
     http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
   }
 }
-if (preg_match('#^/api/youtube/(\d+)$#', $uri, $m) && $method === 'DELETE') {
-  $pdo->prepare("DELETE FROM youtube_videos WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit;
+if (preg_match('#^/api/youtube/(\d+)$#', $uri, $m)) {
+  if ($method === 'GET') {
+    $stmt = $pdo->prepare("SELECT y.*, c.name AS category_name FROM youtube_videos y LEFT JOIN categories c ON y.category_id = c.id WHERE y.id = ? LIMIT 1");
+    $stmt->execute([$m[1]]);
+    $row = $stmt->fetch(); if (!$row) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
+    echo json_encode($row); exit;
+  }
+  if ($method === 'DELETE') {
+    $pdo->prepare("DELETE FROM youtube_videos WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit;
+  }
 }
 
 // --- ADS ---

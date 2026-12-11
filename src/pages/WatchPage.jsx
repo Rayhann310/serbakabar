@@ -147,7 +147,12 @@ export default function WatchPage() {
                       {vid.category_name && (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">{vid.category_name}</span>
                       )}
-                      <h3 className="mt-1 line-clamp-2 text-sm font-bold">{vid.title}</h3>
+                      <h3 className="mt-1 line-clamp-2 text-sm font-bold hover:text-blue-600">
+                        <Link to={`/tonton/${vid.id}`}>{vid.title}</Link>
+                      </h3>
+                      <Link to={`/tonton/${vid.id}`} className="mt-2 inline-block text-xs font-semibold text-blue-600 hover:underline">
+                        Tonton &amp; Baca Deskripsi &rarr;
+                      </Link>
                     </div>
                   </div>
                 ))}

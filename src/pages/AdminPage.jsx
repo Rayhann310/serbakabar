@@ -74,12 +74,15 @@ export default function AdminPage() {
   const [storyDragging, setStoryDragging] = useState(false);
   const [storyMusic, setStoryMusic] = useState('');
   const [storyMusicTitle, setStoryMusicTitle] = useState('');
+  const [musicSearch, setMusicSearch] = useState('');
+  const [musicResults, setMusicResults] = useState([]);
   const [storyPostSlug, setStoryPostSlug] = useState('');
   const [ytVideos, setYtVideos] = useState([]);
   const [ytModalOpen, setYtModalOpen] = useState(false);
   const [ytTitle, setYtTitle] = useState('');
   const [ytUrl, setYtUrl] = useState('');
   const [ytCatId, setYtCatId] = useState('');
+  const [ytDesc, setYtDesc] = useState('');
 
   // Ads Management
   const [ads, setAds] = useState([]);
@@ -1011,22 +1014,60 @@ export default function AdminPage() {
                       </div>
                     </div>
                     <ImageUploader label="Upload Gambar Story" value={storyImg} onChange={setStoryImg} />
-                    <select
-                      value={storyMusic}
-                      onChange={(e) => {
-                        setStoryMusic(e.target.value);
-                        setStoryMusicTitle(e.target.options[e.target.selectedIndex].text);
-                      }}
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                    >
-                      <option value="">Tanpa Musik</option>
-                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3">Chill Lofi Beat</option>
-                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3">Upbeat News</option>
-                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3">Acoustic Morning</option>
-                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3">Cinematic Epic</option>
-                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3">Soft Piano</option>
-                      <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3">Lo-Fi Hip Hop</option>
-                    </select>
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <label className="block text-xs font-bold text-slate-600">Cari Musik Bebas Royalti (Audius Free Library)</label>
+                      <div className="flex gap-2">
+                        <input
+                          value={musicSearch}
+                          onChange={(e) => setMusicSearch(e.target.value)}
+                          placeholder="Cari lagu (misal: lofi, chill, acoustic)..."
+                          className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!musicSearch.trim()) return;
+                            const r = await fetch(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(musicSearch)}&app_name=serbakabar`);
+                            const d = await r.json();
+                            setMusicResults(Array.isArray(d?.data) ? d.data.slice(0, 6) : []);
+                          }}
+                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white"
+                        >
+                          Cari
+                        </button>
+                      </div>
+                      {musicResults.length > 0 && (
+                        <div className="max-h-32 overflow-y-auto divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+                          {musicResults.map((tr) => (
+                            <button
+                              key={tr.id}
+                              type="button"
+                              onClick={() => {
+                                setStoryMusic(`https://discoveryprovider.audius.co/v1/tracks/${tr.id}/stream?app_name=serbakabar`);
+                                setStoryMusicTitle(`${tr.title} - ${tr.user?.name || 'Artist'}`);
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-blue-50"
+                            >
+                              <span className="truncate font-semibold">{tr.title} — {tr.user?.name}</span>
+                              <span className="shrink-0 text-[10px] font-bold text-blue-600">Pilih</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <select
+                        value={storyMusic}
+                        onChange={(e) => {
+                          setStoryMusic(e.target.value);
+                          setStoryMusicTitle(e.target.options[e.target.selectedIndex].text);
+                        }}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      >
+                        <option value="">{storyMusicTitle ? `Terpilih: ${storyMusicTitle}` : 'Atau pilih preset musik...'}</option>
+                        <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3">Chill Lofi Beat</option>
+                        <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3">Upbeat News</option>
+                        <option value="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3">Acoustic Morning</option>
+                      </select>
+                    </div>
                     <button type="submit" className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700">Publikasikan Story</button>
                   </form>
                 </div>
@@ -1089,6 +1130,7 @@ export default function AdminPage() {
                         <option value="">-- Kategori Video --</option>
                         {categories.filter((c) => c.type === 'video').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
+                      <textarea rows={3} value={ytDesc} onChange={(e) => setYtDesc(e.target.value)} className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm" placeholder="Deskripsi / ringkasan video..." />
                       <div className="flex justify-end gap-2 pt-2">
                         <button type="button" onClick={() => setYtModalOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">Batal</button>
                         <button type="submit" className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700">Tambah Video</button>
