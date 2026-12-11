@@ -144,7 +144,7 @@ export default function ArticlePage() {
                   {new Date(post.published_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
                 </span>
                 <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> {readMinutes} menit baca</span>
-                <span className="flex items-center gap-1.5"><Eye className="h-4 w-4 text-blue-500" /> {post.views_count || 1} kali dibaca</span>
+                <span className="flex items-center gap-1.5"><Eye className="h-4 w-4 text-blue-500" /> {(post.views_count || 1).toLocaleString('id-ID')} kali dibaca</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <a
