@@ -246,7 +246,7 @@ if ($uri === '/api/upload' && $method === 'POST') {
   }
   $base64 = preg_replace('/^data:[^;]+;base64,/', '', $body['base64'] ?? '');
   $safeName = time() . '-' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $fileName);
-  $dir = __DIR__ . '/uploads';
+  $dir = __DIR__ . '/../uploads';
   if (!is_dir($dir)) mkdir($dir, 0755, true);
   file_put_contents("$dir/$safeName", base64_decode($base64));
   $url = "/uploads/$safeName";
