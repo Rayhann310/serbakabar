@@ -37,10 +37,10 @@ try {
 $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
-// --- SERVE EXTERNAL WP-CONTENT (OUTSIDE PUBLIC_HTML) ---
-if (str_starts_with($uri, '/wp-content/')) {
+// --- SERVE EXTERNAL WP-CONTENT & UPLOADS (OUTSIDE PUBLIC_HTML) ---
+if (str_starts_with($uri, '/wp-content/') || str_starts_with($uri, '/uploads/')) {
   $rel = str_replace('..', '', $uri);
-  foreach ([__DIR__ . '/..' . $rel, __DIR__ . '/../..' . $rel] as $tryPath) {
+  foreach ([__DIR__ . '/..' . $rel, __DIR__ . '/../..' . $rel, __DIR__ . $rel] as $tryPath) {
     if (is_file($tryPath)) {
       $ext = strtolower(pathinfo($tryPath, PATHINFO_EXTENSION));
       $mimes = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'svg' => 'image/svg+xml'];
@@ -264,7 +264,7 @@ if ($uri === '/api/upload' && $method === 'POST') {
   }
   $base64 = preg_replace('/^data:[^;]+;base64,/', '', $body['base64'] ?? '');
   $safeName = time() . '-' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $fileName);
-  $dir = __DIR__ . '/../uploads';
+  $dir = __DIR__ . '/../../uploads';
   if (!is_dir($dir)) mkdir($dir, 0755, true);
   file_put_contents("$dir/$safeName", base64_decode($base64));
   $url = "/uploads/$safeName";
