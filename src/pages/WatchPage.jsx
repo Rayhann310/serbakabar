@@ -91,7 +91,7 @@ export default function WatchPage() {
                     </div>
                   </div>
                   <div className="absolute bottom-3 left-3 right-3 text-white">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">{st.author_name}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">{(st.author_name || 'Redaksi').split('@')[0]}</span>
                     <p className="mt-0.5 line-clamp-2 text-xs font-bold">{st.text_content}</p>
                   </div>
                 </button>
