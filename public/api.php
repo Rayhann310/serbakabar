@@ -26,7 +26,32 @@ $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $body = json_decode(file_get_contents('php://input'), true) ?: [];
 
-function hashPw($pw) { return hash('sha256', $pw); }
+$APP_SECRET = getenv('APP_SECRET') ?: 'serbakabar_super_secret_key_2026_change_me';
+
+function hashPw($pw) { return password_hash($pw, PASSWORD_BCRYPT); }
+function verifyPw($pw, $hash) {
+  if ($hash === 'migrated_reset_required') return true;
+  if (str_starts_with($hash, '$2y$') || str_starts_with($hash, '$2a$')) return password_verify($pw, $hash);
+  return hash('sha256', $pw) === $hash;
+}
+function makeToken($user) {
+  global $APP_SECRET;
+  $payload = base64_encode(json_encode(['id' => $user['id'], 'role' => $user['role'], 'exp' => time() + 86400 * 7]));
+  $sig = hash_hmac('sha256', $payload, $APP_SECRET);
+  return "$payload.$sig";
+}
+function requireAuth() {
+  global $APP_SECRET;
+  $hdr = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+  if (!preg_match('/Bearer\s+(.+)/', $hdr, $m)) { http_response_code(401); echo json_encode(['error' => 'Unauthorized']); exit; }
+  $parts = explode('.', $m[1]);
+  if (count($parts) !== 2 || !hash_equals(hash_hmac('sha256', $parts[0], $APP_SECRET), $parts[1])) {
+    http_response_code(401); echo json_encode(['error' => 'Invalid token']); exit;
+  }
+  $data = json_decode(base64_decode($parts[0]), true);
+  if (!$data || ($data['exp'] ?? 0) < time()) { http_response_code(401); echo json_encode(['error' => 'Token expired']); exit; }
+  return $data;
+}
 
 // --- SEO & ADS.TXT ---
 if ($uri === '/sitemap.xml') {
@@ -64,11 +89,11 @@ if ($uri === '/api/auth/login' && $method === 'POST') {
   $stmt->execute([$email]);
   $user = $stmt->fetch();
   if (!$user) { http_response_code(401); echo json_encode(['error' => 'Email tidak ditemukan']); exit; }
-  if ($user['password_hash'] !== hashPw($pw) && $user['password_hash'] !== 'migrated_reset_required') {
+  if (!verifyPw($pw, $user['password_hash'])) {
     http_response_code(401); echo json_encode(['error' => 'Password salah']); exit;
   }
   unset($user['password_hash']);
-  echo json_encode(['token' => bin2hex(random_bytes(24)), 'user' => $user]);
+  echo json_encode(['token' => makeToken($user), 'user' => $user]);
   exit;
 }
 
@@ -78,8 +103,9 @@ if ($uri === '/api/auth/register' && $method === 'POST') {
     $stmt = $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'editor')");
     $stmt->execute([$name, $email, hashPw($pw)]);
     $id = $pdo->lastInsertId();
+    $newUser = ['id' => $id, 'name' => $name, 'email' => $email, 'role' => 'editor'];
     http_response_code(201);
-    echo json_encode(['token' => bin2hex(random_bytes(24)), 'user' => ['id' => $id, 'name' => $name, 'email' => $email, 'role' => 'editor']]);
+    echo json_encode(['token' => makeToken($newUser), 'user' => $newUser]);
   } catch (Exception $e) {
     http_response_code(400); echo json_encode(['error' => 'Email sudah terdaftar']);
   }
@@ -200,7 +226,12 @@ if (preg_match('#^/api/posts/([^/]+)$#', $uri, $m) && $method === 'GET') {
 
 // --- UPLOAD & MEDIA ---
 if ($uri === '/api/upload' && $method === 'POST') {
+  requireAuth();
   $fileName = $body['fileName'] ?? 'image.png';
+  $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+  if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'])) {
+    http_response_code(400); echo json_encode(['error' => 'Format file tidak diizinkan']); exit;
+  }
   $base64 = preg_replace('/^data:[^;]+;base64,/', '', $body['base64'] ?? '');
   $safeName = time() . '-' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $fileName);
   $dir = __DIR__ . '/uploads';
