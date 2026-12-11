@@ -1,0 +1,327 @@
+<?php
+header('Content-Type: application/json; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit; }
+
+// --- KONFIGURASI DATABASE MYSQL (SESUAIKAN DI HOSTINGER) ---
+$DB_HOST = getenv('DB_HOST') ?: 'localhost';
+$DB_NAME = getenv('DB_NAME') ?: 'db_serbakabar_cms';
+$DB_USER = getenv('DB_USER') ?: 'root';
+$DB_PASS = getenv('DB_PASS') ?: '';
+
+try {
+  $pdo = new PDO("mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4", $DB_USER, $DB_PASS, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+  ]);
+} catch (Exception $e) {
+  http_response_code(500);
+  echo json_encode(['error' => 'Database connection failed: ' . $e->getMessage()]);
+  exit;
+}
+
+$method = $_SERVER['REQUEST_METHOD'];
+$uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$body = json_decode(file_get_contents('php://input'), true) ?: [];
+
+function hashPw($pw) { return hash('sha256', $pw); }
+
+// --- SEO & ADS.TXT ---
+if ($uri === '/sitemap.xml') {
+  header('Content-Type: application/xml; charset=utf-8');
+  $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+  $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
+  $posts = $pdo->query("SELECT slug FROM posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 500")->fetchAll();
+  $urls = ["$baseUrl/", "$baseUrl/p/tentang-kami", "$baseUrl/p/hubungi-kami", "$baseUrl/p/kebijakan-privasi", "$baseUrl/p/disclaimer", "$baseUrl/p/syarat-ketentuan"];
+  foreach ($posts as $p) $urls[] = "$baseUrl/artikel/" . $p['slug'];
+  echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
+  foreach ($urls as $u) echo "  <url><loc>" . htmlspecialchars($u) . "</loc></url>\n";
+  echo "</urlset>";
+  exit;
+}
+
+if ($uri === '/robots.txt') {
+  header('Content-Type: text/plain; charset=utf-8');
+  $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+  echo "User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: $scheme://{$_SERVER['HTTP_HOST']}/sitemap.xml\n";
+  exit;
+}
+
+if ($uri === '/ads.txt') {
+  header('Content-Type: text/plain; charset=utf-8');
+  $stmt = $pdo->query("SELECT setting_value FROM site_settings WHERE setting_key = 'ads_txt'");
+  $row = $stmt->fetch();
+  echo $row ? $row['setting_value'] : '# ads.txt';
+  exit;
+}
+
+// --- AUTH ---
+if ($uri === '/api/auth/login' && $method === 'POST') {
+  $email = $body['email'] ?? ''; $pw = $body['password'] ?? '';
+  $stmt = $pdo->prepare("SELECT id, name, email, password_hash, role, avatar_url FROM users WHERE email = ? LIMIT 1");
+  $stmt->execute([$email]);
+  $user = $stmt->fetch();
+  if (!$user) { http_response_code(401); echo json_encode(['error' => 'Email tidak ditemukan']); exit; }
+  if ($user['password_hash'] !== hashPw($pw) && $user['password_hash'] !== 'migrated_reset_required') {
+    http_response_code(401); echo json_encode(['error' => 'Password salah']); exit;
+  }
+  unset($user['password_hash']);
+  echo json_encode(['token' => bin2hex(random_bytes(24)), 'user' => $user]);
+  exit;
+}
+
+if ($uri === '/api/auth/register' && $method === 'POST') {
+  $name = $body['name'] ?? ''; $email = $body['email'] ?? ''; $pw = $body['password'] ?? '';
+  try {
+    $stmt = $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'editor')");
+    $stmt->execute([$name, $email, hashPw($pw)]);
+    $id = $pdo->lastInsertId();
+    http_response_code(201);
+    echo json_encode(['token' => bin2hex(random_bytes(24)), 'user' => ['id' => $id, 'name' => $name, 'email' => $email, 'role' => 'editor']]);
+  } catch (Exception $e) {
+    http_response_code(400); echo json_encode(['error' => 'Email sudah terdaftar']);
+  }
+  exit;
+}
+
+if ($uri === '/api/auth/forgot-password' && $method === 'POST') {
+  $stmt = $pdo->prepare("UPDATE users SET password_hash = ? WHERE email = ?");
+  $stmt->execute([hashPw($body['newPassword'] ?? ''), $body['email'] ?? '']);
+  if ($stmt->rowCount() === 0) { http_response_code(404); echo json_encode(['error' => 'Email tidak ditemukan']); exit; }
+  echo json_encode(['message' => 'Password berhasil diperbarui. Silakan login.']);
+  exit;
+}
+
+// --- ADMIN STATS ---
+if ($uri === '/api/admin/stats' && $method === 'GET') {
+  $p = $pdo->query("SELECT COUNT(*) AS total, COALESCE(SUM(views_count), 0) AS total_views FROM posts")->fetch();
+  $c = $pdo->query("SELECT COUNT(*) AS total FROM categories")->fetch();
+  $m = $pdo->query("SELECT COUNT(*) AS total FROM media")->fetch();
+  $pg = $pdo->query("SELECT COUNT(*) AS total FROM pages")->fetch();
+  $u = $pdo->query("SELECT COUNT(*) AS total FROM users")->fetch();
+  echo json_encode(['posts' => (int)$p['total'], 'total_views' => (int)$p['total_views'], 'categories' => (int)$c['total'], 'media' => (int)$m['total'], 'pages' => (int)$pg['total'], 'users' => (int)$u['total']]);
+  exit;
+}
+
+// --- SETTINGS ---
+if ($uri === '/api/settings') {
+  if ($method === 'GET') {
+    $rows = $pdo->query("SELECT setting_key, setting_value FROM site_settings")->fetchAll();
+    $res = [];
+    foreach ($rows as $r) $res[$r['setting_key']] = $r['setting_value'] ?? '';
+    echo json_encode($res);
+    exit;
+  }
+  if ($method === 'POST') {
+    $stmt = $pdo->prepare("INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+    foreach ($body as $k => $v) $stmt->execute([$k, (string)($v ?? '')]);
+    echo json_encode(['saved' => true]);
+    exit;
+  }
+}
+
+// --- CATEGORIES ---
+if ($uri === '/api/categories') {
+  if ($method === 'GET') {
+    $type = $_GET['type'] ?? '';
+    $sql = "SELECT c.id, c.name, c.slug, c.description, c.parent_id, c.type, p2.name AS parent_name, COUNT(p.id) AS post_count
+            FROM categories c LEFT JOIN categories p2 ON c.parent_id = p2.id LEFT JOIN posts p ON p.category_id = c.id AND p.status = 'published'";
+    $params = [];
+    if ($type) { $sql .= " WHERE c.type = ?"; $params[] = $type; }
+    $sql .= " GROUP BY c.id ORDER BY c.type ASC, c.parent_id IS NOT NULL, post_count DESC, c.name ASC";
+    $stmt = $pdo->prepare($sql); $stmt->execute($params);
+    echo json_encode($stmt->fetchAll());
+    exit;
+  }
+  if ($method === 'POST') {
+    $name = $body['name'] ?? ''; $type = $body['type'] ?? 'post';
+    $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-') . ($type === 'video' ? '-video' : '');
+    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, description, parent_id, type) VALUES (?, ?, ?, ?, ?)");
+    $stmt->execute([$name, $slug, $body['description'] ?? null, $body['parent_id'] ?: null, $type]);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId(), 'name' => $name, 'slug' => $slug, 'type' => $type]);
+    exit;
+  }
+}
+if (preg_match('#^/api/categories/(\d+)$#', $uri, $m)) {
+  if ($method === 'PUT') {
+    $name = $body['name'] ?? ''; $type = $body['type'] ?? 'post';
+    $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-') . ($type === 'video' ? '-video' : '');
+    $pdo->prepare("UPDATE categories SET name = ?, slug = ?, description = ?, type = ? WHERE id = ?")->execute([$name, $slug, $body['description'] ?? null, $type, $m[1]]);
+    echo json_encode(['updated' => true]); exit;
+  }
+  if ($method === 'DELETE') {
+    $pdo->prepare("DELETE FROM categories WHERE id = ?")->execute([$m[1]]);
+    echo json_encode(['deleted' => true]); exit;
+  }
+}
+
+// --- POSTS ---
+if ($uri === '/api/posts') {
+  if ($method === 'GET') {
+    $cat = $_GET['category'] ?? ''; $q = $_GET['q'] ?? ''; $limit = (int)($_GET['limit'] ?? 50);
+    $sql = "SELECT p.id, p.title, p.slug, p.excerpt, p.featured_image_url, p.category_id, c.name AS category_name, c.slug AS category_slug, u.name AS author_name, p.status, p.views_count, p.published_at
+            FROM posts p LEFT JOIN categories c ON p.category_id = c.id LEFT JOIN users u ON p.author_id = u.id WHERE p.status = 'published'";
+    $params = [];
+    if ($cat) { $sql .= " AND c.slug = ?"; $params[] = $cat; }
+    if ($q) { $sql .= " AND (p.title LIKE ? OR p.excerpt LIKE ?)"; $params[] = "%$q%"; $params[] = "%$q%"; }
+    $sql .= " ORDER BY p.published_at DESC LIMIT $limit";
+    $stmt = $pdo->prepare($sql); $stmt->execute($params);
+    echo json_encode($stmt->fetchAll()); exit;
+  }
+  if ($method === 'POST') {
+    $title = $body['title'] ?? '';
+    $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($title)), '-') . '-' . substr((string)time(), -4);
+    $stmt = $pdo->prepare("INSERT INTO posts (title, slug, excerpt, content, featured_image_url, category_id, author_id, status, published_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, NOW())");
+    $stmt->execute([$title, $slug, $body['excerpt'] ?? '', $body['content'] ?? '', $body['featured_image_url'] ?: null, $body['category_id'] ?: null, $body['status'] ?? 'published']);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId(), 'slug' => $slug]); exit;
+  }
+}
+if (preg_match('#^/api/posts/(\d+)$#', $uri, $m)) {
+  if ($method === 'PUT') {
+    $pdo->prepare("UPDATE posts SET title = ?, excerpt = ?, content = ?, featured_image_url = ?, category_id = ?, status = ? WHERE id = ?")
+        ->execute([$body['title'], $body['excerpt'] ?? '', $body['content'], $body['featured_image_url'] ?: null, $body['category_id'] ?: null, $body['status'] ?? 'published', $m[1]]);
+    echo json_encode(['updated' => true]); exit;
+  }
+  if ($method === 'DELETE') {
+    $pdo->prepare("DELETE FROM posts WHERE id = ?")->execute([$m[1]]);
+    echo json_encode(['deleted' => true]); exit;
+  }
+}
+if (preg_match('#^/api/posts/([^/]+)$#', $uri, $m) && $method === 'GET') {
+  $pdo->prepare("UPDATE posts SET views_count = views_count + 1 WHERE slug = ?")->execute([$m[1]]);
+  $stmt = $pdo->prepare("SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.name AS author_name FROM posts p LEFT JOIN categories c ON p.category_id = c.id LEFT JOIN users u ON p.author_id = u.id WHERE p.slug = ? LIMIT 1");
+  $stmt->execute([$m[1]]);
+  $row = $stmt->fetch();
+  if (!$row) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
+  echo json_encode($row); exit;
+}
+
+// --- UPLOAD & MEDIA ---
+if ($uri === '/api/upload' && $method === 'POST') {
+  $fileName = $body['fileName'] ?? 'image.png';
+  $base64 = preg_replace('/^data:[^;]+;base64,/', '', $body['base64'] ?? '');
+  $safeName = time() . '-' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $fileName);
+  $dir = __DIR__ . '/uploads';
+  if (!is_dir($dir)) mkdir($dir, 0755, true);
+  file_put_contents("$dir/$safeName", base64_decode($base64));
+  $url = "/uploads/$safeName";
+  $pdo->prepare("INSERT INTO media (file_name, url, mime_type) VALUES (?, ?, ?)")->execute([$fileName, $url, $body['mimeType'] ?? 'image/png']);
+  http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId(), 'url' => $url]); exit;
+}
+if ($uri === '/api/media') {
+  if ($method === 'GET') { echo json_encode($pdo->query("SELECT * FROM media ORDER BY id DESC LIMIT 100")->fetchAll()); exit; }
+  if ($method === 'POST') {
+    $pdo->prepare("INSERT INTO media (file_name, url, mime_type) VALUES (?, ?, ?)")->execute([$body['file_name'] ?? 'media', $body['url'], $body['mime_type'] ?? 'image/jpeg']);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
+  }
+}
+if (preg_match('#^/api/media/(\d+)$#', $uri, $m) && $method === 'DELETE') {
+  $pdo->prepare("DELETE FROM media WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit;
+}
+
+// --- PAGES ---
+if ($uri === '/api/pages') {
+  if ($method === 'GET') { echo json_encode($pdo->query("SELECT * FROM pages ORDER BY id ASC")->fetchAll()); exit; }
+  if ($method === 'POST') {
+    $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($body['title'])), '-');
+    $pdo->prepare("INSERT INTO pages (title, slug, content, status) VALUES (?, ?, ?, ?)")->execute([$body['title'], $slug, $body['content'] ?? '', $body['status'] ?? 'published']);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId(), 'slug' => $slug]); exit;
+  }
+}
+if (preg_match('#^/api/pages/(\d+)$#', $uri, $m)) {
+  if ($method === 'PUT') { $pdo->prepare("UPDATE pages SET title = ?, content = ?, status = ? WHERE id = ?")->execute([$body['title'], $body['content'], $body['status'] ?? 'published', $m[1]]); echo json_encode(['updated' => true]); exit; }
+  if ($method === 'DELETE') { $pdo->prepare("DELETE FROM pages WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit; }
+}
+if (preg_match('#^/api/pages/([^/]+)$#', $uri, $m) && $method === 'GET') {
+  $stmt = $pdo->prepare("SELECT * FROM pages WHERE slug = ? AND status = 'published' LIMIT 1"); $stmt->execute([$m[1]]);
+  $row = $stmt->fetch(); if (!$row) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
+  echo json_encode($row); exit;
+}
+
+// --- USERS & PROFILE ---
+if ($uri === '/api/users') {
+  if ($method === 'GET') { echo json_encode($pdo->query("SELECT id, name, email, role, avatar_url, created_at FROM users ORDER BY id ASC")->fetchAll()); exit; }
+  if ($method === 'POST') {
+    $pdo->prepare("INSERT INTO users (name, email, password_hash, role, avatar_url) VALUES (?, ?, ?, ?, ?)")->execute([$body['name'], $body['email'], hashPw($body['password']), $body['role'] ?? 'editor', $body['avatar_url'] ?? null]);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
+  }
+}
+if (preg_match('#^/api/users/(\d+)/role$#', $uri, $m) && $method === 'PUT') {
+  $pdo->prepare("UPDATE users SET role = ? WHERE id = ?")->execute([$body['role'], $m[1]]); echo json_encode(['updated' => true]); exit;
+}
+if (preg_match('#^/api/users/(\d+)$#', $uri, $m)) {
+  if ($method === 'PUT') {
+    if (!empty($body['password'])) { $pdo->prepare("UPDATE users SET name=?, email=?, role=?, avatar_url=?, password_hash=? WHERE id=?")->execute([$body['name'], $body['email'], $body['role'], $body['avatar_url'] ?? null, hashPw($body['password']), $m[1]]); }
+    else { $pdo->prepare("UPDATE users SET name=?, email=?, role=?, avatar_url=? WHERE id=?")->execute([$body['name'], $body['email'], $body['role'], $body['avatar_url'] ?? null, $m[1]]); }
+    echo json_encode(['updated' => true]); exit;
+  }
+  if ($method === 'DELETE') { $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit; }
+}
+if ($uri === '/api/profile' && $method === 'PUT') {
+  $id = $body['id'] ?? 1;
+  if (!empty($body['newPassword'])) { $pdo->prepare("UPDATE users SET name=?, email=?, avatar_url=?, password_hash=? WHERE id=?")->execute([$body['name'], $body['email'], $body['avatar_url'] ?? null, hashPw($body['newPassword']), $id]); }
+  else { $pdo->prepare("UPDATE users SET name=?, email=?, avatar_url=? WHERE id=?")->execute([$body['name'], $body['email'], $body['avatar_url'] ?? null, $id]); }
+  echo json_encode(['updated' => true, 'user' => ['id' => $id, 'name' => $body['name'], 'email' => $body['email'], 'avatar_url' => $body['avatar_url'] ?? null]]); exit;
+}
+
+// --- STORIES ---
+if ($uri === '/api/stories') {
+  if ($method === 'GET') { echo json_encode($pdo->query("SELECT * FROM stories ORDER BY id DESC LIMIT 30")->fetchAll()); exit; }
+  if ($method === 'POST') {
+    $pdo->prepare("INSERT INTO stories (author_name, image_url, bg_color, text_content, text_x, text_y, text_color, music_url, music_title, post_slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        ->execute([$body['author_name'] ?? 'User', $body['image_url'] ?: null, $body['bg_color'] ?? '#1e293b', $body['text_content'] ?? '', (int)($body['text_x'] ?? 50), (int)($body['text_y'] ?? 50), $body['text_color'] ?? '#ffffff', $body['music_url'] ?: null, $body['music_title'] ?: null, $body['post_slug'] ?: null]);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
+  }
+}
+if (preg_match('#^/api/stories/(\d+)$#', $uri, $m) && $method === 'DELETE') {
+  $pdo->prepare("DELETE FROM stories WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit;
+}
+
+// --- YOUTUBE ---
+if ($uri === '/api/youtube') {
+  if ($method === 'GET') { echo json_encode($pdo->query("SELECT y.*, c.name AS category_name FROM youtube_videos y LEFT JOIN categories c ON y.category_id = c.id ORDER BY y.id DESC LIMIT 20")->fetchAll()); exit; }
+  if ($method === 'POST') {
+    $pdo->prepare("INSERT INTO youtube_videos (title, youtube_id, category_id) VALUES (?, ?, ?)")->execute([$body['title'], $body['youtube_id'], $body['category_id'] ?: null]);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
+  }
+}
+if (preg_match('#^/api/youtube/(\d+)$#', $uri, $m) && $method === 'DELETE') {
+  $pdo->prepare("DELETE FROM youtube_videos WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit;
+}
+
+// --- ADS ---
+if ($uri === '/api/ads') {
+  if ($method === 'GET') {
+    $pl = $_GET['placement'] ?? ''; $act = $_GET['active'] ?? '';
+    $sql = "SELECT * FROM ads WHERE 1=1"; $params = [];
+    if ($pl) { $sql .= " AND placement = ?"; $params[] = $pl; }
+    if ($act === '1') { $sql .= " AND is_active = 1"; }
+    $sql .= " ORDER BY id DESC";
+    $stmt = $pdo->prepare($sql); $stmt->execute($params);
+    echo json_encode($stmt->fetchAll()); exit;
+  }
+  if ($method === 'POST') {
+    $pdo->prepare("INSERT INTO ads (title, type, placement, media_url, target_url, html_code, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        ->execute([$body['title'], $body['type'] ?? 'image', $body['placement'] ?? 'sidebar', $body['media_url'] ?: null, $body['target_url'] ?: null, $body['html_code'] ?: null, !empty($body['is_active']) || !isset($body['is_active']) ? 1 : 0]);
+    http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
+  }
+}
+if (preg_match('#^/api/ads/(\d+)$#', $uri, $m)) {
+  if ($method === 'PUT') { $pdo->prepare("UPDATE ads SET is_active = ? WHERE id = ?")->execute([!empty($body['is_active']) ? 1 : 0, $m[1]]); echo json_encode(['updated' => true]); exit; }
+  if ($method === 'DELETE') { $pdo->prepare("DELETE FROM ads WHERE id = ?")->execute([$m[1]]); echo json_encode(['deleted' => true]); exit; }
+}
+
+// --- COMMENTS ---
+if (preg_match('#^/api/comments/(\d+)$#', $uri, $m) && $method === 'GET') {
+  $stmt = $pdo->prepare("SELECT * FROM comments WHERE post_id = ? ORDER BY id DESC"); $stmt->execute([$m[1]]);
+  echo json_encode($stmt->fetchAll()); exit;
+}
+if ($uri === '/api/comments' && $method === 'POST') {
+  $pdo->prepare("INSERT INTO comments (post_id, author_name, content) VALUES (?, ?, ?)")->execute([$body['post_id'], $body['author_name'], $body['content']]);
+  http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
+}
+
+http_response_code(404);
+echo json_encode(['error' => 'Endpoint not found']);
