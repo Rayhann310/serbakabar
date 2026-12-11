@@ -885,8 +885,8 @@ export default function AdminPage() {
                         if (!storyDragging) return;
                         const rect = e.currentTarget.getBoundingClientRect();
                         setStoryPos({
-                          x: Math.round(Math.min(90, Math.max(10, ((e.clientX - rect.left) / rect.width) * 100))),
-                          y: Math.round(Math.min(90, Math.max(10, ((e.clientY - rect.top) / rect.height) * 100))),
+                          x: Math.round(Math.min(75, Math.max(25, ((e.clientX - rect.left) / rect.width) * 100))),
+                          y: Math.round(Math.min(88, Math.max(12, ((e.clientY - rect.top) / rect.height) * 100))),
                         });
                       }}
                       onPointerUp={() => setStoryDragging(false)}
