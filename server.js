@@ -422,12 +422,130 @@ app.get('/ads.txt', async (_req, res) => {
   res.type('text/plain').send(rows[0]?.setting_value || '# ads.txt');
 });
 
-// Serve built React app (dist/) for shared hosting / production
+// Serve built React app (dist/) with dynamic Open Graph meta tags for WhatsApp/social preview
 const distPath = path.join(process.cwd(), 'dist');
 if (fs.existsSync(distPath)) {
-  app.use(express.static(distPath));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(distPath, 'index.html'));
+  app.use(express.static(distPath, { index: false }));
+
+  const escapeHtml = (str = '') =>
+    String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const stripHtml = (str = '', maxLen = 160) => {
+    const clean = String(str).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    return clean.length > maxLen ? clean.slice(0, maxLen - 3) + '...' : clean;
+  };
+
+  app.get('*', async (req, res) => {
+    try {
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+      const host = req.get('host') || 'localhost';
+      const baseUrl = `${protocol}://${host}`;
+      const cleanPath = (req.path || '/').replace(/\/+$/, '') || '/';
+      const toAbs = (u) => {
+        if (!u) return '';
+        const t = String(u).trim();
+        return /^https?:\/\//i.test(t) ? t : `${baseUrl}/${t.replace(/^\/+/, '')}`;
+      };
+
+      let siteName = 'Serbakabar';
+      let ogTitle = 'Serbakabar — Portal Berita & Informasi';
+      let ogDesc = 'Portal berita dan informasi terkini, artikel pilihan, dan video terbaru di Serbakabar.';
+      let ogImage = '';
+      let ogType = 'website';
+      const ogUrl = `${baseUrl}${cleanPath}`;
+
+      try {
+        const [sRows] = await pool.query(
+          "SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('site_name','site_title','site_description','site_tagline','site_logo','default_og_image')"
+        );
+        const s = {};
+        for (const r of sRows) s[r.setting_key] = r.setting_value || '';
+        if (s.site_name) siteName = s.site_name;
+        if (s.site_title) ogTitle = s.site_title;
+        if (s.site_description) ogDesc = s.site_description;
+        else if (s.site_tagline) ogDesc = s.site_tagline;
+        if (s.default_og_image) ogImage = toAbs(s.default_og_image);
+        else if (s.site_logo) ogImage = toAbs(s.site_logo);
+      } catch {}
+
+      let m;
+      if ((m = cleanPath.match(/^\/tonton\/(\d+)$/))) {
+        const [rows] = await pool.query(
+          'SELECT y.*, c.name AS category_name FROM youtube_videos y LEFT JOIN categories c ON y.category_id = c.id WHERE y.id = ? LIMIT 1',
+          [m[1]]
+        );
+        if (rows[0]) {
+          ogTitle = `${rows[0].title} | ${siteName}`;
+          ogDesc = rows[0].category_name
+            ? `Tonton video ${rows[0].category_name}: ${rows[0].title}`
+            : `Tonton video terbaru di ${siteName}: ${rows[0].title}`;
+          if (rows[0].youtube_id) {
+            ogImage = `https://img.youtube.com/vi/${encodeURIComponent(rows[0].youtube_id)}/hqdefault.jpg`;
+          }
+          ogType = 'video.other';
+        }
+      } else if (cleanPath === '/video') {
+        ogTitle = `Video Terbaru | ${siteName}`;
+        ogDesc = `Kumpulan video pilihan dan liputan terbaru dari ${siteName}.`;
+      } else if ((m = cleanPath.match(/^\/kategori\/([^/]+)$/))) {
+        const [rows] = await pool.query('SELECT name, description FROM categories WHERE slug = ? LIMIT 1', [decodeURIComponent(m[1])]);
+        if (rows[0]) {
+          ogTitle = `${rows[0].name} | ${siteName}`;
+          if (rows[0].description) ogDesc = stripHtml(rows[0].description);
+        }
+      } else if ((m = cleanPath.match(/^\/p\/([^/]+)$/))) {
+        const [rows] = await pool.query("SELECT title, content FROM pages WHERE slug = ? AND status = 'published' LIMIT 1", [decodeURIComponent(m[1])]);
+        if (rows[0]) {
+          ogTitle = `${rows[0].title} | ${siteName}`;
+          if (rows[0].content) ogDesc = stripHtml(rows[0].content);
+        }
+      } else if ((m = cleanPath.match(/^\/(?:artikel\/)?([^/]+)$/))) {
+        const slugCandidate = decodeURIComponent(m[1]);
+        const reserved = new Set(['admin', 'login', 'register', 'forgot-password', 'bookmark', 'video', 'tonton', 'kategori', 'p']);
+        if (!reserved.has(slugCandidate)) {
+          const [rows] = await pool.query(
+            "SELECT title, excerpt, content, featured_image_url FROM posts WHERE slug = ? AND status = 'published' LIMIT 1",
+            [slugCandidate]
+          );
+          if (rows[0]) {
+            ogTitle = rows[0].title;
+            ogDesc = stripHtml(rows[0].excerpt || rows[0].content || '');
+            if (rows[0].featured_image_url) ogImage = toAbs(rows[0].featured_image_url);
+            ogType = 'article';
+          }
+        }
+      }
+
+      let html = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+      html = html.replace(/<title>.*?<\/title>/is, '');
+      html = html.replace(/<meta\s+(?:name|property)=["'](?:description|og:[^"']+|twitter:[^"']+)["'][^>]*>/gi, '');
+
+      const metaTags = `
+    <title>${escapeHtml(ogTitle)}</title>
+    <meta name="description" content="${escapeHtml(ogDesc)}" />
+    <meta property="og:site_name" content="${escapeHtml(siteName)}" />
+    <meta property="og:type" content="${escapeHtml(ogType)}" />
+    <meta property="og:title" content="${escapeHtml(ogTitle)}" />
+    <meta property="og:description" content="${escapeHtml(ogDesc)}" />
+    <meta property="og:url" content="${escapeHtml(ogUrl)}" />${ogImage ? `
+    <meta property="og:image" content="${escapeHtml(ogImage)}" />
+    <meta property="og:image:secure_url" content="${escapeHtml(ogImage)}" />` : ''}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(ogTitle)}" />
+    <meta name="twitter:description" content="${escapeHtml(ogDesc)}" />${ogImage ? `
+    <meta name="twitter:image" content="${escapeHtml(ogImage)}" />` : ''}
+    <link rel="canonical" href="${escapeHtml(ogUrl)}" />
+`;
+      html = html.replace(/<\/head>/i, `${metaTags}  </head>`);
+      res.type('html').send(html);
+    } catch {
+      res.sendFile(path.join(distPath, 'index.html'));
+    }
   });
 }
 

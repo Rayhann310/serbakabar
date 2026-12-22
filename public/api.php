@@ -392,5 +392,120 @@ if ($uri === '/api/comments' && $method === 'POST') {
   http_response_code(201); echo json_encode(['id' => $pdo->lastInsertId()]); exit;
 }
 
+// --- DYNAMIC OPEN GRAPH (WHATSAPP / SOSMED LINK PREVIEW) ---
+if ($method === 'GET' && !str_starts_with($uri, '/api/')) {
+  $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+  $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+  $baseUrl = $scheme . '://' . $host;
+  $cleanUri = rtrim($uri, '/') ?: '/';
+
+  $toAbsUrl = function ($url) use ($baseUrl) {
+    if (!$url) return '';
+    $url = trim($url);
+    if (preg_match('#^https?://#i', $url)) return $url;
+    return $baseUrl . '/' . ltrim($url, '/');
+  };
+  $plainText = function ($html, $maxLen = 160) {
+    $txt = trim(preg_replace('/\s+/', ' ', strip_tags((string)$html)));
+    if (mb_strlen($txt) > $maxLen) $txt = mb_substr($txt, 0, $maxLen - 3) . '...';
+    return $txt;
+  };
+
+  $siteName = 'Serbakabar';
+  $ogTitle = 'Serbakabar — Portal Berita & Informasi';
+  $ogDesc = 'Portal berita dan informasi terkini, artikel pilihan, dan video terbaru di Serbakabar.';
+  $ogImage = '';
+  $ogType = 'website';
+  $ogUrl = $baseUrl . ($cleanUri === '/' ? '/' : $cleanUri);
+
+  try {
+    $sRows = $pdo->query("SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('site_name', 'site_title', 'site_description', 'site_tagline', 'site_logo', 'default_og_image')")->fetchAll();
+    $settings = [];
+    foreach ($sRows as $sr) $settings[$sr['setting_key']] = $sr['setting_value'] ?? '';
+    if (!empty($settings['site_name'])) $siteName = $settings['site_name'];
+    if (!empty($settings['site_title'])) $ogTitle = $settings['site_title'];
+    if (!empty($settings['site_description'])) $ogDesc = $settings['site_description'];
+    elseif (!empty($settings['site_tagline'])) $ogDesc = $settings['site_tagline'];
+    if (!empty($settings['default_og_image'])) $ogImage = $toAbsUrl($settings['default_og_image']);
+    elseif (!empty($settings['site_logo'])) $ogImage = $toAbsUrl($settings['site_logo']);
+  } catch (Exception $e) {}
+
+  if (preg_match('#^/tonton/(\d+)$#', $cleanUri, $m)) {
+    $stmt = $pdo->prepare("SELECT y.*, c.name AS category_name FROM youtube_videos y LEFT JOIN categories c ON y.category_id = c.id WHERE y.id = ? LIMIT 1");
+    $stmt->execute([$m[1]]);
+    if ($vid = $stmt->fetch()) {
+      $ogTitle = $vid['title'] . ' | ' . $siteName;
+      $ogDesc = !empty($vid['category_name']) ? ('Tonton video ' . $vid['category_name'] . ': ' . $vid['title']) : ('Tonton video terbaru di ' . $siteName . ': ' . $vid['title']);
+      if (!empty($vid['youtube_id'])) {
+        $ogImage = 'https://img.youtube.com/vi/' . rawurlencode($vid['youtube_id']) . '/hqdefault.jpg';
+      }
+      $ogType = 'video.other';
+    }
+  } elseif ($cleanUri === '/video') {
+    $ogTitle = 'Video Terbaru | ' . $siteName;
+    $ogDesc = 'Kumpulan video pilihan dan liputan terbaru dari ' . $siteName . '.';
+  } elseif (preg_match('#^/kategori/([^/]+)$#', $cleanUri, $m)) {
+    $stmt = $pdo->prepare("SELECT name, description FROM categories WHERE slug = ? LIMIT 1");
+    $stmt->execute([urldecode($m[1])]);
+    if ($cat = $stmt->fetch()) {
+      $ogTitle = $cat['name'] . ' | ' . $siteName;
+      if (!empty($cat['description'])) $ogDesc = $plainText($cat['description']);
+    }
+  } elseif (preg_match('#^/p/([^/]+)$#', $cleanUri, $m)) {
+    $stmt = $pdo->prepare("SELECT title, content FROM pages WHERE slug = ? AND status = 'published' LIMIT 1");
+    $stmt->execute([urldecode($m[1])]);
+    if ($pg = $stmt->fetch()) {
+      $ogTitle = $pg['title'] . ' | ' . $siteName;
+      if (!empty($pg['content'])) $ogDesc = $plainText($pg['content']);
+    }
+  } elseif (preg_match('#^/(?:artikel/)?([^/]+)$#', $cleanUri, $m)) {
+    $slugCandidate = urldecode($m[1]);
+    if (!in_array($slugCandidate, ['admin', 'login', 'register', 'forgot-password', 'bookmark', 'video', 'tonton', 'kategori', 'p'], true)) {
+      $stmt = $pdo->prepare("SELECT title, excerpt, content, featured_image_url FROM posts WHERE slug = ? AND status = 'published' LIMIT 1");
+      $stmt->execute([$slugCandidate]);
+      if ($post = $stmt->fetch()) {
+        $ogTitle = $post['title'];
+        $ogDesc = $plainText(!empty($post['excerpt']) ? $post['excerpt'] : ($post['content'] ?? ''));
+        if (!empty($post['featured_image_url'])) {
+          $ogImage = $toAbsUrl($post['featured_image_url']);
+        }
+        $ogType = 'article';
+      }
+    }
+  }
+
+  $indexHtmlPath = __DIR__ . '/index.html';
+  $html = is_file($indexHtmlPath) ? file_get_contents($indexHtmlPath) : '<!doctype html><html lang="id"><head><meta charset="UTF-8" /></head><body><div id="root"></div></body></html>';
+
+  // Hapus tag title / og / twitter / description bawaan agar tidak duplikat
+  $html = preg_replace('/<title>.*?<\/title>/is', '', $html);
+  $html = preg_replace('/<meta\s+(?:name|property)=["\'](?:description|og:[^"\']+|twitter:[^"\']+)["\'][^>]*>/i', '', $html);
+
+  $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_HTML5, 'UTF-8'); };
+  $metaTags = "\n    <title>" . $e($ogTitle) . "</title>"
+    . "\n    <meta name=\"description\" content=\"" . $e($ogDesc) . "\" />"
+    . "\n    <meta property=\"og:site_name\" content=\"" . $e($siteName) . "\" />"
+    . "\n    <meta property=\"og:type\" content=\"" . $e($ogType) . "\" />"
+    . "\n    <meta property=\"og:title\" content=\"" . $e($ogTitle) . "\" />"
+    . "\n    <meta property=\"og:description\" content=\"" . $e($ogDesc) . "\" />"
+    . "\n    <meta property=\"og:url\" content=\"" . $e($ogUrl) . "\" />"
+    . ($ogImage !== '' ? "\n    <meta property=\"og:image\" content=\"" . $e($ogImage) . "\" />\n    <meta property=\"og:image:secure_url\" content=\"" . $e($ogImage) . "\" />" : '')
+    . "\n    <meta name=\"twitter:card\" content=\"summary_large_image\" />"
+    . "\n    <meta name=\"twitter:title\" content=\"" . $e($ogTitle) . "\" />"
+    . "\n    <meta name=\"twitter:description\" content=\"" . $e($ogDesc) . "\" />"
+    . ($ogImage !== '' ? "\n    <meta name=\"twitter:image\" content=\"" . $e($ogImage) . "\" />" : '')
+    . "\n    <link rel=\"canonical\" href=\"" . $e($ogUrl) . "\" />\n";
+
+  if (stripos($html, '</head>') !== false) {
+    $html = preg_replace('/<\/head>/i', $metaTags . '  </head>', $html, 1);
+  } else {
+    $html = $metaTags . $html;
+  }
+
+  header('Content-Type: text/html; charset=utf-8');
+  echo $html;
+  exit;
+}
+
 http_response_code(404);
 echo json_encode(['error' => 'Endpoint not found']);

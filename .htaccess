@@ -15,6 +15,12 @@
   RewriteCond %{DOCUMENT_ROOT}/dist%{REQUEST_URI} -f
   RewriteRule ^(.*)$ dist/$1 [L]
 
+  # Social crawlers (WhatsApp, Facebook, Telegram, Twitter, dll.) -> dist/api.php untuk dynamic OG meta tags
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{HTTP_USER_AGENT} (WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Googlebot|bingbot) [NC]
+  RewriteRule . dist/api.php [QSA,L]
+
   # Root -> dist/index.html (override dev index.html)
   RewriteRule ^$ dist/index.html [L]
   RewriteRule ^index\.html$ dist/index.html [L]
