@@ -7,7 +7,7 @@ import path from 'path';
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '25mb' }));
 fs.mkdirSync(path.join(process.cwd(), 'public', 'uploads'), { recursive: true });
 app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
 
@@ -209,13 +209,20 @@ app.post('/api/upload', async (req, res) => {
     const cleanBase64 = base64.replace(/^data:[^;]+;base64,/, '');
     const safeName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     const filePath = path.join(process.cwd(), 'public', 'uploads', safeName);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, Buffer.from(cleanBase64, 'base64'));
     const url = `/uploads/${safeName}`;
-    const [result] = await pool.query(
-      'INSERT INTO media (file_name, url, mime_type) VALUES (?, ?, ?)',
-      [fileName, url, mimeType]
-    );
-    res.status(201).json({ id: result.insertId, url });
+    let insertId = null;
+    try {
+      const [result] = await pool.query(
+        'INSERT INTO media (file_name, url, mime_type) VALUES (?, ?, ?)',
+        [fileName, url, mimeType]
+      );
+      insertId = result.insertId;
+    } catch (dbErr) {
+      console.warn('Media table insert warning (non-fatal):', dbErr.message);
+    }
+    res.status(201).json({ id: insertId, url });
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
