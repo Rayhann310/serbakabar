@@ -4,22 +4,60 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { ShieldCheck, Zap, Users, Mail, ArrowRight } from 'lucide-react';
 
+const FALLBACK_PAGES = {
+  'tentang-kami': {
+    title: 'Tentang Kami',
+    content: `<p><strong>Serbakabar</strong> adalah portal berita dan informasi digital independen yang menyajikan artikel informatif, berita terkini, gaya hidup, teknologi, pendidikan, dan hiburan untuk pembaca di Indonesia.</p>
+    <p>Kami berkomitmen menghadirkan konten yang orisinal, akurat, berimbang, dan mudah dipahami dengan menjunjung tinggi etika jurnalistik serta kenyamanan pembaca.</p>`
+  },
+  'hubungi-kami': {
+    title: 'Hubungi Kami',
+    content: `<p>Kami sangat terbuka terhadap masukan, koreksi berita, pertanyaan umum, maupun penawaran kerja sama media.</p>
+    <p>Anda dapat menghubungi tim redaksi <strong>Serbakabar</strong> melalui email resmi kami di <strong>redaksi@serbakabar.com</strong>. Tim kami akan berusaha merespons pesan Anda dalam 1–2 hari kerja.</p>`
+  },
+  'kebijakan-privasi': {
+    title: 'Kebijakan Privasi',
+    content: `<p>Privasi pengunjung adalah prioritas utama bagi <strong>Serbakabar</strong> (serbakabar.com). Dokumen Kebijakan Privasi ini menjelaskan jenis informasi yang dikumpulkan dan dicatat oleh Serbakabar serta bagaimana kami menggunakannya.</p>
+    <h3>Informasi Log &amp; Cookie</h3>
+    <p>Serbakabar menggunakan file log standar seperti alamat IP, jenis browser, Penyedia Layanan Internet (ISP), cap tanggal dan waktu, serta halaman rujukan untuk menganalisis tren dan mengelola situs.</p>
+    <h3>Google AdSense &amp; Cookie Pihak Ketiga</h3>
+    <p>Google adalah salah satu vendor pihak ketiga di situs kami. Google menggunakan cookie (termasuk cookie DART) untuk menayangkan iklan kepada pengunjung berdasarkan kunjungan mereka ke serbakabar.com dan situs lain di internet. Pengunjung dapat memilih untuk menonaktifkan penggunaan cookie iklan yang dipersonalisasi dengan mengunjungi <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">Kebijakan Privasi Iklan dan Jaringan Konten Google</a>.</p>
+    <h3>Persetujuan</h3>
+    <p>Dengan menggunakan situs web kami, Anda menyetujui Kebijakan Privasi kami beserta syarat dan ketentuannya.</p>`
+  },
+  'disclaimer': {
+    title: 'Disclaimer',
+    content: `<p>Seluruh informasi yang dipublikasikan di <strong>Serbakabar</strong> (serbakabar.com) disajikan dengan itikad baik dan hanya untuk tujuan informasi umum. Serbakabar tidak memberikan jaminan mutlak atas kelengkapan, keandalan, dan keakuratan informasi ini.</p>
+    <p>Segala tindakan yang Anda ambil atas informasi yang Anda temukan di situs ini sepenuhnya merupakan risiko Anda sendiri. Serbakabar tidak bertanggung jawab atas kerugian atau kerusakan sehubungan dengan penggunaan situs web kami.</p>`
+  },
+  'syarat-ketentuan': {
+    title: 'Syarat & Ketentuan',
+    content: `<p>Dengan mengakses situs web <strong>Serbakabar</strong> (serbakabar.com), Anda dianggap telah membaca, memahami, dan menyetujui untuk terikat oleh syarat dan ketentuan penggunaan ini.</p>
+    <p>Seluruh materi konten, teks, dan gambar yang dipublikasikan di situs ini dilindungi oleh hak cipta. Dilarang menyalin atau menerbitkan ulang konten tanpa izin tertulis atau mencantumkan sumber resmi Serbakabar.</p>`
+  }
+};
+
 export default function StaticPage() {
   const { slug } = useParams();
   const [page, setPage] = useState(null);
+  const [loaded, setLoaded] = useState(false);
   const [categories, setCategories] = useState([]);
   const [settings, setSettings] = useState({});
 
   useEffect(() => {
+    setLoaded(false);
     Promise.all([
-      fetch(`/api/pages/${slug}`).then((r) => r.json()),
-      fetch('/api/categories?type=post').then((r) => r.json()),
-      fetch('/api/settings').then((r) => r.json()),
+      fetch(`/api/pages/${slug}`).then((r) => r.json()).catch(() => null),
+      fetch('/api/categories?type=post').then((r) => r.json()).catch(() => []),
+      fetch('/api/settings').then((r) => r.json()).catch(() => ({})),
     ]).then(([pg, c, s]) => {
-      setPage(pg?.id ? pg : null);
+      const fallback = FALLBACK_PAGES[slug] || null;
+      const resolved = pg?.id && pg?.content?.trim() ? pg : fallback;
+      setPage(resolved);
       setCategories(Array.isArray(c) ? c : []);
       setSettings(s || {});
-      if (pg?.title) document.title = `${pg.title} | ${s?.site_name || 'Serbakabar'}`;
+      setLoaded(true);
+      if (resolved?.title) document.title = `${resolved.title} | ${s?.site_name || 'Serbakabar'}`;
     });
   }, [slug]);
 
@@ -30,8 +68,14 @@ export default function StaticPage() {
       <Navbar siteName={siteName} siteLogo={settings.site_logo_url || ''} categories={categories} />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-        {!page ? (
+        {!loaded ? (
           <div className="py-16 text-center text-slate-500">Memuat halaman...</div>
+        ) : !page ? (
+          <div className="py-16 text-center space-y-3">
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white">Halaman Tidak Ditemukan</h1>
+            <p className="text-sm text-slate-500">Halaman yang Anda cari tidak tersedia.</p>
+            <Link to="/" className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white">Kembali ke Beranda</Link>
+          </div>
         ) : (
           <div className="space-y-8">
             {/* Modern Hero Header */}
@@ -70,6 +114,15 @@ export default function StaticPage() {
             {/* Editable Content from CMS */}
             <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
               <div className="article-content text-slate-700 dark:text-slate-300" dangerouslySetInnerHTML={{ __html: page.content }} />
+              {slug === 'kebijakan-privasi' && !String(page.content || '').toLowerCase().includes('adsense') && (
+                <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 article-content text-slate-700 dark:text-slate-300">
+                  <h3>Iklan Google AdSense &amp; Cookie Pihak Ketiga</h3>
+                  <p>
+                    Situs ini menggunakan layanan periklanan Google AdSense. Google sebagai vendor pihak ketiga menggunakan cookie untuk menayangkan iklan berdasarkan kunjungan pengguna ke situs ini maupun situs lain di internet. Anda dapat menonaktifkan iklan yang dipersonalisasi melalui{' '}
+                    <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">Pengaturan Iklan Google</a>.
+                  </p>
+                </div>
+              )}
             </section>
 
             {/* Contact CTA */}

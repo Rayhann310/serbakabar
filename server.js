@@ -413,15 +413,34 @@ app.post('/api/comments', async (req, res) => {
 });
 
 // --- SEO ---
-app.get('/sitemap.xml', async (_req, res) => {
-  const baseUrl = 'http://localhost:2001';
-  const [posts] = await pool.query("SELECT slug FROM posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 500");
-  const urls = [`${baseUrl}/`, `${baseUrl}/p/tentang-kami`, `${baseUrl}/p/hubungi-kami`, `${baseUrl}/p/kebijakan-privasi`, `${baseUrl}/p/disclaimer`, `${baseUrl}/p/syarat-ketentuan`, ...posts.map((p) => `${baseUrl}/artikel/${p.slug}`)];
+function getPublicBaseUrl(req) {
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const host = (req.get('x-forwarded-host') || req.get('host') || 'serbakabar.com').split(',')[0].trim();
+  if (host.includes('localhost') || host.includes('127.0.0.1')) {
+    return `${proto}://${host}`;
+  }
+  return `https://${host}`;
+}
+
+app.get('/sitemap.xml', async (req, res) => {
+  const baseUrl = getPublicBaseUrl(req);
+  const [posts] = await pool.query("SELECT slug, updated_at, published_at FROM posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 500");
+  const staticUrls = [
+    `${baseUrl}/`,
+    `${baseUrl}/p/tentang-kami`,
+    `${baseUrl}/p/hubungi-kami`,
+    `${baseUrl}/p/kebijakan-privasi`,
+    `${baseUrl}/p/disclaimer`,
+    `${baseUrl}/p/syarat-ketentuan`,
+  ];
+  const postUrls = posts.map((p) => `${baseUrl}/artikel/${p.slug}`);
+  const urls = [...staticUrls, ...postUrls];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>`);
 });
 
-app.get('/robots.txt', (_req, res) => {
-  res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: http://localhost:2001/sitemap.xml\n');
+app.get('/robots.txt', (req, res) => {
+  const baseUrl = getPublicBaseUrl(req);
+  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /login\nDisallow: /register\nSitemap: ${baseUrl}/sitemap.xml\n`);
 });
 
 app.get('/ads.txt', async (_req, res) => {
